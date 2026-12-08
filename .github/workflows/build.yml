@@ -1,0 +1,52 @@
+# e2e Remote Helper - automatic Windows build
+# Version 1.0.0 (08-Dec-2026): initial version. Every push to main builds
+# e2e-Remote-Helper-Setup-<version>.exe and publishes it as a GitHub Release
+# (download from the repository's Releases page) and as a build artifact.
+name: Build Windows installer
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Compile injector.exe (keyboard / mouse module)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path native | Out-Null
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $csc /nologo /optimize+ /platform:x64 /target:winexe /out:native\injector.exe injector\Injector.cs
+          if (!(Test-Path native\injector.exe)) { throw "injector.exe was not built" }
+      - name: Install
+        run: npm ci
+      - name: Build installer
+        run: npx electron-builder --win nsis --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: Read version
+        id: ver
+        shell: pwsh
+        run: |
+          $v = (Get-Content package.json | ConvertFrom-Json).version
+          "version=$v" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: e2e-Remote-Helper-Setup-${{ steps.ver.outputs.version }}
+          path: dist/*.exe
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}-b${{ github.run_number }}
+          name: e2e Remote Helper ${{ steps.ver.outputs.version }} (build ${{ github.run_number }})
+          body: |
+            Download **e2e-Remote-Helper-Setup-${{ steps.ver.outputs.version }}.exe** below and share it with staff.
+            Built automatically from commit ${{ github.sha }}.
+          files: dist/*.exe

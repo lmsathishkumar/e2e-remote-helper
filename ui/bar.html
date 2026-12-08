@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<!-- e2e Remote Helper - stop bar. Version 1.0.0 (08-Dec-2026): initial version. -->
+<html><head><meta charset="utf-8"><title>e2e Remote Helper - session</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; font: 600 14px "Segoe UI", Arial, sans-serif; user-select: none; }
+  .bar { height: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 14px;
+         background: #c62828; color: #fff; border-radius: 0 0 10px 10px; -webkit-app-region: drag; }
+  .txt { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sub { font-weight: 400; opacity: .85; font-size: 12px; }
+  button { -webkit-app-region: no-drag; background: #fff; color: #c62828; border: 0; border-radius: 16px; padding: 6px 14px; font: 700 13px "Segoe UI", Arial, sans-serif; cursor: pointer; }
+</style></head>
+<body><div class="bar"><span class="txt"><span id="txt"></span> <span class="sub">· Esc twice to stop</span></span><button id="stop">■ Stop</button></div>
+<script>
+  document.getElementById("txt").textContent = new URLSearchParams(location.search).get("text") || "Remote session on";
+  document.getElementById("stop").onclick = function () { window.e2eLocal.stop(); };
+</script></body></html>

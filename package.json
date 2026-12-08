@@ -1,0 +1,35 @@
+{
+  "name": "e2e-remote-helper",
+  "productName": "e2e Remote Helper",
+  "version": "1.0.0",
+  "description": "e2e Remote Helper - lets a colleague view or control this PC from ERevive Messenger, only after you click Allow.",
+  "main": "main.js",
+  "author": "e2e Supply Chain Solutions Limited",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "com.e2e.remotehelper",
+    "productName": "e2e Remote Helper",
+    "artifactName": "e2e-Remote-Helper-Setup-${version}.exe",
+    "directories": { "output": "dist", "buildResources": "assets" },
+    "files": ["main.js", "preload.js", "ui/**", "assets/**", "package.json"],
+    "extraResources": [{ "from": "native/injector.exe", "to": "injector.exe" }],
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "assets/icon.ico" },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "e2e Remote Helper"
+    }
+  }
+}

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<!-- e2e Remote Helper - request pop-up. Version 1.0.0 (08-Dec-2026): initial version. -->
+<html><head><meta charset="utf-8"><title>e2e Remote Helper - request</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+  html, body { margin: 0; height: 100%; font: 14px/1.4 "Segoe UI", Arial, sans-serif; color: #1d2329; background: #fff; user-select: none; }
+  .box { border: 2px solid #1f4e79; height: calc(100% - 4px); display: flex; flex-direction: column; }
+  .top { background: #1f4e79; color: #fff; padding: 8px 14px; font-weight: 600; -webkit-app-region: drag; }
+  .body { flex: 1; padding: 14px 18px 6px; }
+  .q { font-size: 16px; margin-bottom: 6px; }
+  .note { color: #5b6670; font-size: 13px; }
+  .btns { display: flex; gap: 8px; padding: 10px 18px 16px; justify-content: flex-end; }
+  button { border: 0; border-radius: 6px; padding: 9px 14px; font: 600 14px "Segoe UI", Arial, sans-serif; cursor: pointer; }
+  .allow { background: #13a058; color: #fff; } .view { background: #e6eef6; color: #1f4e79; } .deny { background: #e53935; color: #fff; }
+  .t { color: #8a949c; font-size: 12px; padding: 0 18px; }
+</style></head>
+<body><div class="box">
+  <div class="top">🖱 e2e Remote Helper</div>
+  <div class="body">
+    <div class="q" id="q"></div>
+    <div class="note" id="note"></div>
+  </div>
+  <div class="t" id="t"></div>
+  <div class="btns" id="btns"></div>
+</div>
+<script>
+  var p = new URLSearchParams(location.search), name = p.get("name") || "A colleague", mode = p.get("mode") === "View" ? "View" : "Control";
+  function el(id) { return document.getElementById(id); }
+  el("q").textContent = name + (mode === "Control" ? " wants to view and control your PC." : " wants to view your screen.");
+  el("note").textContent = mode === "Control" ?
+    "They will see your screen and can use your mouse and keyboard. You can stop at any time with the Stop button or by pressing Esc twice." :
+    "They will see your screen but cannot use your mouse or keyboard. You can stop at any time.";
+  function btn(cls, label, r) {
+    var b = document.createElement("button"); b.className = cls; b.textContent = label;
+    b.onclick = function () { window.e2eLocal.choose(r); }; el("btns").appendChild(b); return b;
+  }
+  btn("deny", "Deny", "deny");
+  if (mode === "Control") { btn("view", "View only", "view"); btn("allow", "Allow control", "control"); }
+  else { btn("allow", "Allow viewing", "view"); }
+  var left = 55;
+  function tick() { el("t").textContent = "This request closes in " + left + " s"; if (left-- <= 0) window.e2eLocal.choose("timeout"); else setTimeout(tick, 1000); }
+  tick();
+</script></body></html>
