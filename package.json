@@ -25,7 +25,7 @@
     "directories": { "output": "dist", "buildResources": "assets" },
     "files": ["main.js", "preload.js", "ui/**", "assets/**", "package.json"],
     "extraResources": [{ "from": "native/injector.exe", "to": "injector.exe" }],
-    "publish": [{ "provider": "github", "owner": "lmsathishkumar", "repo": "e2e-remote-helper" }],
+    "publish": [{ "provider": "github", "owner": "lmsathishkumar", "repo": "e2e-remote-helper", "releaseType": "release" }],
     "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "assets/icon.ico" },
     "nsis": {
       "oneClick": true,
