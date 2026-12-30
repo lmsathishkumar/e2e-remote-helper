@@ -1,7 +1,16 @@
 /* =====================================================================
    e2e Remote Helper - main process
-   Version    : 1.1.0  (30-Dec-2026)
+   Version    : 1.3.0  (30-Dec-2026)
    Changelog  :
+     1.3.0 30-Dec-2026  "Start with Windows" is now mandatory, not a choice:
+       - Removed the tray checkbox; re-asserted (openAtLogin: true) on every
+         launch instead of only once on first run, so it cannot be left
+         unticked. Pairs with e2e-watchdog.exe (added in 1.2.0), which is
+         installed by the setup file to start with Windows too and
+         relaunches this app (hidden) within seconds if it's ever closed.
+     1.2.0 30-Dec-2026  Added e2e-watchdog.exe: starts with Windows (via the
+       installer), checks every 5 seconds whether this app is running, and
+       relaunches it (hidden) if not.
      1.1.0 30-Dec-2026  Stage B.
        - Tray / taskbar badge: a small red number on the taskbar icon shows
          how many new chat items have arrived since the window was last
@@ -34,7 +43,6 @@
 const { app, BrowserWindow, Tray, Menu, ipcMain, desktopCapturer, session, screen, Notification, shell, nativeImage } = require("electron");
 const path = require("path");
 const os = require("os");
-const fs = require("fs");
 const { spawn } = require("child_process");
 let autoUpdater = null;
 try { autoUpdater = require("electron-updater").autoUpdater; } catch (e) { autoUpdater = null; }
@@ -120,10 +128,6 @@ function createTray() {
     { label: "Open e2e Remote Helper", click: showWin },
     { label: "Stop the remote session", enabled: sess.on, click: localStop },
     { type: "separator" },
-    {
-      label: "Start with Windows", type: "checkbox", checked: app.getLoginItemSettings().openAtLogin,
-      click: (m) => app.setLoginItemSettings({ openAtLogin: m.checked, args: ["--hidden"] })
-    },
     { label: "Check for updates", enabled: !!autoUpdater && app.isPackaged, click: checkForUpdates },
     { type: "separator" },
     { label: "Quit", click: () => { quitting = true; endSession(); app.quit(); } }
@@ -337,12 +341,8 @@ function setupAutoUpdate() {
 /* ---------- start ---------- */
 app.whenReady().then(() => {
   app.setAppUserModelId("com.e2e.remotehelper");
-  // first run after install: start with Windows (the user can untick it in the tray menu)
-  const flag = path.join(app.getPath("userData"), "firstrun.done");
-  if (app.isPackaged && !fs.existsSync(flag)) {
-    app.setLoginItemSettings({ openAtLogin: true, args: ["--hidden"] });
-    try { fs.writeFileSync(flag, "1"); } catch (e) { /* ignore */ }
-  }
+  // mandatory: start with Windows, re-asserted on every launch (no tray toggle - not a user choice)
+  if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: true, args: ["--hidden"] });
   // screen capture: always the main screen, no picker; only for the helper page during a session
   session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
     if (!helperPage(request.frame && request.frame.url)) { callback({}); return; }
