@@ -1,7 +1,11 @@
 /* =====================================================================
    e2e Remote Helper - main process
-   Version    : 1.3.0  (30-Dec-2026)
+   Version    : 1.4.0  (30-Dec-2026)
    Changelog  :
+     1.4.0 30-Dec-2026  Self-update now re-checks GitHub every 1 hour instead
+       of every 4, so future versions reach all PCs within about an hour.
+       (A PC only starts using this 1-hour interval once it is running a
+       build that has it - i.e. from the first update onward.)
      1.3.0 30-Dec-2026  "Start with Windows" is now mandatory, not a choice:
        - Removed the tray checkbox; re-asserted (openAtLogin: true) on every
          launch instead of only once on first run, so it cannot be left
@@ -335,7 +339,7 @@ function setupAutoUpdate() {
   });
   autoUpdater.on("error", () => { /* offline or no release yet - fail quietly, next check retries */ });
   checkForUpdates(true);
-  setInterval(() => checkForUpdates(true), 4 * 60 * 60 * 1000); // every 4 hours
+  setInterval(() => checkForUpdates(true), 1 * 60 * 60 * 1000); // every 1 hour
 }
 
 /* ---------- start ---------- */
