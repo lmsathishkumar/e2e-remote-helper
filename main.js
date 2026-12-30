@@ -1,7 +1,21 @@
 /* =====================================================================
    e2e Remote Helper - main process
-   Version    : 1.0.0  (08-Dec-2026)
+   Version    : 1.1.0  (30-Dec-2026)
    Changelog  :
+     1.1.0 30-Dec-2026  Stage B.
+       - Tray / taskbar badge: a small red number on the taskbar icon shows
+         how many new chat items have arrived since the window was last
+         opened; clears itself when the Helper window is shown.
+       - Clicking a message pop-up now opens ERevive Messenger straight into
+         that specific chat (https://e2e.erevive.cloud/fileshare?open=...),
+         in the default browser, instead of just showing this small window.
+       - Self-update: checks GitHub Releases for a newer signed build
+         (electron-updater) on startup and every 4 hours, downloads it in
+         the background and offers to restart; no admin rights needed.
+         Added "Check for updates" to the tray menu.
+       - Starting with Windows (added in 1.0.0, first run only) is
+         unchanged; still a plain, user-visible, un-elevated login item the
+         user can untick in the tray menu at any time.
      1.0.0 08-Dec-2026  Initial version.
        - Runs in the system tray and starts with Windows.
        - Loads its screen from E.Revive (https://e2e.erevive.cloud/remote-helper)
@@ -17,11 +31,13 @@
          injector.exe (SendInput), only while a "Control" session is on.
    ===================================================================== */
 "use strict";
-const { app, BrowserWindow, Tray, Menu, ipcMain, desktopCapturer, session, screen, Notification, shell } = require("electron");
+const { app, BrowserWindow, Tray, Menu, ipcMain, desktopCapturer, session, screen, Notification, shell, nativeImage } = require("electron");
 const path = require("path");
 const os = require("os");
 const fs = require("fs");
 const { spawn } = require("child_process");
+let autoUpdater = null;
+try { autoUpdater = require("electron-updater").autoUpdater; } catch (e) { autoUpdater = null; }
 
 const BASE = "https://e2e.erevive.cloud";
 const PAGE = BASE + "/remote-helper";
@@ -74,6 +90,23 @@ function showWin() {
   if (!win) return;
   if (win.isMinimized()) win.restore();
   win.show(); win.focus();
+  setBadge(0);
+}
+
+/* ---------- 1.1.0 tray / taskbar unread badge ---------- */
+let unread = 0;
+function badgeFile(n) {
+  if (n <= 0) return null;
+  return path.join(__dirname, "assets", "badges", (n > 9 ? "badge-9+.png" : "badge-" + n + ".png"));
+}
+function setBadge(n) {
+  unread = Math.max(0, Number(n) || 0);
+  if (!win || win.isDestroyed()) return;
+  const f = badgeFile(unread);
+  try {
+    win.setOverlayIcon(f ? nativeImage.createFromPath(f) : null, f ? (unread > 9 ? "9+ new messages" : unread + " new message" + (unread > 1 ? "s" : "")) : "");
+  } catch (e) { /* overlay icons are Windows-only; ignore elsewhere */ }
+  if (app.dock && app.dock.setBadge) { try { app.dock.setBadge(unread ? String(unread) : ""); } catch (e) { /* ignore */ } }
 }
 
 function setTray(text) {
@@ -91,6 +124,7 @@ function createTray() {
       label: "Start with Windows", type: "checkbox", checked: app.getLoginItemSettings().openAtLogin,
       click: (m) => app.setLoginItemSettings({ openAtLogin: m.checked, args: ["--hidden"] })
     },
+    { label: "Check for updates", enabled: !!autoUpdater && app.isPackaged, click: checkForUpdates },
     { type: "separator" },
     { label: "Quit", click: () => { quitting = true; endSession(); app.quit(); } }
   ]);
@@ -246,17 +280,59 @@ ipcMain.on("h:input", (event, e) => {
   }
 });
 ipcMain.on("h:show", (event) => { if (fromHelper(event)) showWin(); });
-ipcMain.on("h:notify", (event, title, body) => {
+ipcMain.on("h:notify", (event, title, body, chat) => {
   if (!fromHelper(event) || !Notification.isSupported()) return;
   const n = new Notification({ title: String(title || "e2e Remote Helper"), body: String(body || ""), icon: icon() });
-  n.on("click", showWin);
+  n.on("click", () => {
+    setBadge(0);
+    let url = BASE + "/fileshare";
+    if (chat && typeof chat === "object" && chat.id) {
+      const kind = chat.kind === "group" ? "group" : "user";
+      url += "?open=" + kind + ":" + encodeURIComponent(String(chat.id));
+    }
+    shell.openExternal(url);
+  });
   n.show();
+});
+ipcMain.on("h:badge", (event, delta) => {
+  if (!fromHelper(event)) return;
+  const d = Number(delta);
+  if (!isFinite(d) || d === 0) return;
+  setBadge(unread + d);
 });
 ipcMain.on("local:choose", (event, r) => {
   if (!fromLocal(event)) return;
   if (consentDone) consentDone(["control", "view", "deny", "timeout"].includes(r) ? r : "deny");
 });
 ipcMain.on("local:stop", (event) => { if (fromLocal(event)) localStop(); });
+
+/* ---------- 1.1.0 self-update (electron-updater + GitHub Releases) ---------- */
+let updateChecking = false;
+function checkForUpdates(silent) {
+  if (!autoUpdater || !app.isPackaged || updateChecking) return;
+  updateChecking = true;
+  autoUpdater.checkForUpdates().catch(() => { /* no network / no release yet - ignore */ }).finally(() => { updateChecking = false; });
+  if (!silent) setTray("checking for updates...");
+}
+function setupAutoUpdate() {
+  if (!autoUpdater || !app.isPackaged) return;
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on("update-downloaded", () => {
+    if (Notification.isSupported()) {
+      const n = new Notification({
+        title: "e2e Remote Helper update ready",
+        body: "A newer version downloaded. It will install next time the app restarts, or click here to restart now.",
+        icon: icon()
+      });
+      n.on("click", () => { quitting = true; autoUpdater.quitAndInstall(); });
+      n.show();
+    }
+  });
+  autoUpdater.on("error", () => { /* offline or no release yet - fail quietly, next check retries */ });
+  checkForUpdates(true);
+  setInterval(() => checkForUpdates(true), 4 * 60 * 60 * 1000); // every 4 hours
+}
 
 /* ---------- start ---------- */
 app.whenReady().then(() => {
@@ -282,6 +358,7 @@ app.whenReady().then(() => {
   });
   createWin();
   createTray();
+  setupAutoUpdate();
 });
 app.on("window-all-closed", (e) => { /* stay in the tray */ });
 app.on("before-quit", () => { quitting = true; endSession(); });

@@ -1,4 +1,11 @@
 # e2e Remote Helper - automatic Windows build
+# Version 1.1.0 (30-Dec-2026): Stage B. electron-builder itself now publishes
+# the GitHub Release (tag v<version> from package.json), because it also
+# writes latest.yml / the blockmap that the app's self-updater needs - the
+# separate manual "Publish release" step (and its own v<version>-b<run> tag)
+# is removed to avoid two releases for the same build. Remember to bump
+# package.json's "version" before pushing a change meant to go out; a push
+# that reuses an already-released version safely does nothing (no new tag).
 # Version 1.0.0 (08-Dec-2026): initial version. Every push to main builds
 # e2e-Remote-Helper-Setup-<version>.exe and publishes it as a GitHub Release
 # (download from the repository's Releases page) and as a build artifact.
@@ -27,10 +34,11 @@ jobs:
           if (!(Test-Path native\injector.exe)) { throw "injector.exe was not built" }
       - name: Install
         run: npm ci
-      - name: Build installer
-        run: npx electron-builder --win nsis --x64 --publish never
+      - name: Build and publish installer
+        run: npx electron-builder --win nsis --x64 --publish always
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Read version
         id: ver
         shell: pwsh
@@ -41,12 +49,3 @@ jobs:
         with:
           name: e2e-Remote-Helper-Setup-${{ steps.ver.outputs.version }}
           path: dist/*.exe
-      - name: Publish release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ steps.ver.outputs.version }}-b${{ github.run_number }}
-          name: e2e Remote Helper ${{ steps.ver.outputs.version }} (build ${{ github.run_number }})
-          body: |
-            Download **e2e-Remote-Helper-Setup-${{ steps.ver.outputs.version }}.exe** below and share it with staff.
-            Built automatically from commit ${{ github.sha }}.
-          files: dist/*.exe
