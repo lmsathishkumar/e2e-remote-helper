@@ -1,7 +1,17 @@
 // =====================================================================
 // e2e Remote Helper - e2e-watchdog.exe
-// Version    : 1.0.0  (30-Dec-2026)
+// Version    : 1.1.0  (31-Dec-2026)
 // Changelog  :
+//   1.1.0 31-Dec-2026  Hold off during a silent self-update. The Helper
+//                      (v1.5.0+) drops a short-lived "updating.flag" in its
+//                      user-data folder just before it quits to install a
+//                      new version. While that flag is present and fresh
+//                      (under 120 s old) the watchdog does NOT relaunch the
+//                      Helper, so it never races the installer that is busy
+//                      swapping the Helper's files. A stale flag (older than
+//                      120 s, e.g. left by a crash) is ignored, so the
+//                      watchdog can never be wedged off permanently. No
+//                      other change.
 //   1.0.0 30-Dec-2026  Initial version. Starts with Windows (registry Run
 //                      key, added/removed by the installer). No window, no
 //                      tray icon of its own - just a loop, every 5 seconds,
@@ -32,6 +42,7 @@ static class Watchdog
 {
     const string HelperProcessName = "e2e Remote Helper"; // Process.ProcessName has no ".exe"
     const int CheckEveryMs = 5000;
+    const int UpdateFlagFreshSec = 120; // ignore an "updating" flag older than this (stale / crashed)
 
     static void Main()
     {
@@ -43,12 +54,16 @@ static class Watchdog
             string resourcesDir = AppDomain.CurrentDomain.BaseDirectory;
             string installRoot = Directory.GetParent(resourcesDir.TrimEnd('\\', '/')).FullName;
             string helperExe = Path.Combine(installRoot, "e2e Remote Helper.exe");
+            // same location Electron uses for app.getPath("userData"): %APPDATA%\e2e Remote Helper
+            string updatingFlag = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "e2e Remote Helper", "updating.flag");
 
             while (true)
             {
                 try
                 {
-                    if (!IsRunning(HelperProcessName) && File.Exists(helperExe))
+                    if (!IsRunning(HelperProcessName) && File.Exists(helperExe) && !UpdateInProgress(updatingFlag))
                     {
                         var psi = new ProcessStartInfo(helperExe, "--hidden") { UseShellExecute = true };
                         Process.Start(psi);
@@ -68,5 +83,16 @@ static class Watchdog
             return true;
         }
         return false;
+    }
+
+    static bool UpdateInProgress(string flagPath)
+    {
+        try
+        {
+            if (!File.Exists(flagPath)) return false;
+            var age = DateTime.UtcNow - File.GetLastWriteTimeUtc(flagPath);
+            return age.TotalSeconds >= 0 && age.TotalSeconds < UpdateFlagFreshSec;
+        }
+        catch { return false; }
     }
 }

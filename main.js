@@ -1,7 +1,18 @@
 /* =====================================================================
    e2e Remote Helper - main process
-   Version    : 1.4.0  (30-Dec-2026)
+   Version    : 1.5.0  (31-Dec-2026)
    Changelog  :
+     1.5.0 31-Dec-2026  Silent self-update. When a newer version has been
+       downloaded it now installs and relaunches on its own, with no
+       "update ready / restart now" pop-up - EXCEPT it waits until no remote
+       session is running, so it never interrupts someone mid-support. To
+       stop the watchdog relaunching the app during the few seconds the
+       installer swaps files, the app drops a short-lived "updating.flag" in
+       its user-data folder just before quitting to install; e2e-watchdog.exe
+       (v1.1.0) skips relaunching while a fresh flag is present, and the app
+       clears the flag on next start. (The Windows "unknown publisher"
+       warning on a *manual* install is separate - that needs code signing,
+       left for later.)
      1.4.0 30-Dec-2026  Self-update now re-checks GitHub every 1 hour instead
        of every 4, so future versions reach all PCs within about an hour.
        (A PC only starts using this 1-hour interval once it is running a
@@ -47,6 +58,7 @@
 const { app, BrowserWindow, Tray, Menu, ipcMain, desktopCapturer, session, screen, Notification, shell, nativeImage } = require("electron");
 const path = require("path");
 const os = require("os");
+const fs = require("fs");
 const { spawn } = require("child_process");
 let autoUpdater = null;
 try { autoUpdater = require("electron-updater").autoUpdater; } catch (e) { autoUpdater = null; }
@@ -246,6 +258,7 @@ function endSession() {
   hideOverlay();
   stopInjector();
   setTray("ready");
+  if (updatePending) applyUpdate();   // a held update can now install (no session running)
 }
 function localStop() {
   if (!sess.on) return;
@@ -315,27 +328,40 @@ ipcMain.on("local:choose", (event, r) => {
 ipcMain.on("local:stop", (event) => { if (fromLocal(event)) localStop(); });
 
 /* ---------- 1.1.0 self-update (electron-updater + GitHub Releases) ---------- */
+// 1.5.0: installs silently and relaunches on its own, but waits for any
+// remote session to end first. A short-lived flag file tells the watchdog
+// not to relaunch the app while the installer is swapping files.
 let updateChecking = false;
+let updatePending = false;
+function updatingFlagPath() {
+  try { return path.join(app.getPath("userData"), "updating.flag"); } catch (e) { return null; }
+}
 function checkForUpdates(silent) {
   if (!autoUpdater || !app.isPackaged || updateChecking) return;
   updateChecking = true;
   autoUpdater.checkForUpdates().catch(() => { /* no network / no release yet - ignore */ }).finally(() => { updateChecking = false; });
   if (!silent) setTray("checking for updates...");
 }
+function applyUpdate() {
+  // only ever called when no remote session is running
+  updatePending = false;
+  quitting = true;
+  const f = updatingFlagPath();
+  if (f) { try { fs.writeFileSync(f, String(Date.now())); } catch (e) { /* ignore */ } }
+  stopInjector();
+  try { autoUpdater.quitAndInstall(true, true); }   // isSilent, relaunch after
+  catch (e) { if (f) { try { fs.unlinkSync(f); } catch (e2) { /* ignore */ } } }
+}
 function setupAutoUpdate() {
   if (!autoUpdater || !app.isPackaged) return;
+  // clear any stale updating flag left by the version we just replaced
+  const f0 = updatingFlagPath();
+  if (f0) { try { fs.unlinkSync(f0); } catch (e) { /* not there - fine */ } }
   autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.autoInstallOnAppQuit = true;   // fallback: also applies on any ordinary quit
   autoUpdater.on("update-downloaded", () => {
-    if (Notification.isSupported()) {
-      const n = new Notification({
-        title: "e2e Remote Helper update ready",
-        body: "A newer version downloaded. It will install next time the app restarts, or click here to restart now.",
-        icon: icon()
-      });
-      n.on("click", () => { quitting = true; autoUpdater.quitAndInstall(); });
-      n.show();
-    }
+    if (sess.on) { updatePending = true; return; }   // hold until the session ends
+    applyUpdate();
   });
   autoUpdater.on("error", () => { /* offline or no release yet - fail quietly, next check retries */ });
   checkForUpdates(true);
